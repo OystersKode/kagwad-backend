@@ -1,3 +1,4 @@
+const { v4: uuidv4 } = require('uuid');
 const db = require('../config/db');
 
 // Helper to transform cloudinary URLs if needed
@@ -99,7 +100,91 @@ const getNewsDetail = async (req, res) => {
     }
 };
 
+const createNews = async (req, res) => {
+    try {
+        const { title, content, header_image_url, scheduled_at, expiry_date, images } = req.body;
+        const created_by = req.user.id;
+
+        if (!title || !content) {
+            return res.status(400).json({
+                success: false,
+                error: 'Title and content are required'
+            });
+        }
+
+        const news_id = uuidv4();
+        await db.execute(`
+            INSERT INTO news (id, title, content, header_image_url, created_by, scheduled_at, expiry_date)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+        `, [news_id, title, content, header_image_url, created_by, scheduled_at || null, expiry_date || null]);
+
+        // Gallery images
+        if (images && images.length > 0) {
+            for (const imageUrl of images) {
+                await db.execute('INSERT INTO news_images (id, news_id, image_url) VALUES (?, ?, ?)', [uuidv4(), news_id, imageUrl]);
+            }
+        }
+
+        return res.status(201).json({
+            success: true,
+            id: news_id,
+            message: 'News created successfully'
+        });
+
+    } catch (error) {
+        console.error('Error in createNews:', error.message);
+        return res.status(500).json({
+            success: false,
+            error: 'Internal Server Error'
+        });
+    }
+};
+
+const updateNews = async (req, res) => {
+    try {
+        const { id } = req.params;
+        const { title, content, header_image_url, scheduled_at, expiry_date } = req.body;
+
+        await db.execute(`
+            UPDATE news SET title = ?, content = ?, header_image_url = ?, scheduled_at = ?, expiry_date = ?
+            WHERE id = ?
+        `, [title, content, header_image_url, scheduled_at || null, expiry_date || null, id]);
+
+        return res.status(200).json({
+            success: true,
+            message: 'News updated successfully'
+        });
+
+    } catch (error) {
+        console.error('Error in updateNews:', error.message);
+        return res.status(500).json({
+            success: false,
+            error: 'Internal Server Error'
+        });
+    }
+};
+
+const deleteNews = async (req, res) => {
+    try {
+        const { id } = req.params;
+        await db.execute('DELETE FROM news WHERE id = ?', [id]);
+        return res.status(200).json({
+            success: true,
+            message: 'News deleted successfully'
+        });
+    } catch (error) {
+        console.error('Error in deleteNews:', error.message);
+        return res.status(500).json({
+            success: false,
+            error: 'Internal Server Error'
+        });
+    }
+};
+
 module.exports = {
     getAllNews,
-    getNewsDetail
+    getNewsDetail,
+    createNews,
+    updateNews,
+    deleteNews
 };
