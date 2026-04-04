@@ -18,7 +18,7 @@ const getAllNews = async (req, res) => {
 
         // Query news that are scheduled for now or earlier and not expired
         const query = `
-            SELECT news.id, news.title, news.content, news.category, news.header_image_url, news.created_at,
+            SELECT news.id, news.title, news.content, news.category, news.header_image_url, news.images, news.created_at,
             (SELECT COUNT(*) FROM likes WHERE content_id = news.id AND content_type = 'news') as like_count,
             CASE WHEN EXISTS (SELECT 1 FROM likes WHERE content_id = news.id AND content_type = 'news' AND guest_id = ?) THEN 1 ELSE 0 END as is_liked
             FROM news
@@ -39,10 +39,20 @@ const getAllNews = async (req, res) => {
         const total = totalCountRows[0].total;
 
         // Optimize news images
-        const optimizedNews = newsItems.map(item => ({
-            ...item,
-            header_image_url: getOptimizedImageUrl(item.header_image_url),
-        }));
+        const optimizedNews = newsItems.map(item => {
+            let images = [];
+            try {
+                images = typeof item.images === 'string' ? JSON.parse(item.images) : (item.images || []);
+            } catch (e) {
+                images = [];
+            }
+
+            return {
+                ...item,
+                header_image_url: getOptimizedImageUrl(item.header_image_url),
+                images: images.map(img => getOptimizedImageUrl(img))
+            };
+        });
 
         return res.status(200).json({
             success: true,
@@ -68,7 +78,7 @@ const getNewsDetail = async (req, res) => {
         const { id } = req.params;
 
         const [newsRows] = await db.execute(`
-            SELECT id, title, content, category, header_image_url, created_at,
+            SELECT id, title, content, category, header_image_url, images, created_at,
             (SELECT COUNT(*) FROM likes WHERE content_id = ? AND content_type = 'news') as like_count,
             CASE WHEN EXISTS (SELECT 1 FROM likes WHERE content_id = ? AND content_type = 'news' AND guest_id = ?) THEN 1 ELSE 0 END as is_liked
             FROM news WHERE id = ?
@@ -84,9 +94,14 @@ const getNewsDetail = async (req, res) => {
         const news = newsRows[0];
         news.header_image_url = getOptimizedImageUrl(news.header_image_url);
 
-        // Fetch additional images if any
-        const [imageRows] = await db.execute('SELECT image_url FROM news_images WHERE news_id = ?', [id]);
-        news.images = imageRows.map(img => getOptimizedImageUrl(img.image_url));
+        let additionalImages = [];
+        try {
+            additionalImages = typeof news.images === 'string' ? JSON.parse(news.images) : (news.images || []);
+        } catch (e) {
+            additionalImages = [];
+        }
+
+        news.images = additionalImages.map(img => getOptimizedImageUrl(img));
 
         return res.status(200).json({
             success: true,
