@@ -26,6 +26,7 @@ const likesRoutes = require('./routes/likes.routes');
 const activityRoutes = require('./routes/activity.routes');
 const adminRoutes = require('./routes/admin.routes');
 const memberRoutes = require('./routes/member.routes');
+const wishesRoutes = require('./routes/wishes.routes');
 
 app.use('/api/v1', guestRoutes);
 app.use('/api/v1', newsRoutes);
@@ -33,6 +34,7 @@ app.use('/api/v1', likesRoutes);
 app.use('/api/v1', activityRoutes);
 app.use('/api/v1', adminRoutes);
 app.use('/api/v1', memberRoutes);
+app.use('/api/v1', wishesRoutes);
 
 // Error Handling
 app.use((err, req, res, next) => {

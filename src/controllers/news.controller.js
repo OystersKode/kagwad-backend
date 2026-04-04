@@ -18,8 +18,9 @@ const getAllNews = async (req, res) => {
 
         // Query news that are scheduled for now or earlier and not expired
         const query = `
-            SELECT id, title, content, header_image_url, created_at, 
-            (SELECT COUNT(*) FROM likes WHERE content_id = news.id AND content_type = 'news') as like_count
+            SELECT news.id, news.title, news.content, news.category, news.header_image_url, news.created_at,
+            (SELECT COUNT(*) FROM likes WHERE content_id = news.id AND content_type = 'news') as like_count,
+            CASE WHEN EXISTS (SELECT 1 FROM likes WHERE content_id = news.id AND content_type = 'news' AND guest_id = ?) THEN 1 ELSE 0 END as is_liked
             FROM news
             WHERE (scheduled_at <= CURRENT_TIMESTAMP OR scheduled_at IS NULL)
             AND (expiry_date > CURRENT_TIMESTAMP OR expiry_date IS NULL)
@@ -27,7 +28,7 @@ const getAllNews = async (req, res) => {
             LIMIT ? OFFSET ?
         `;
 
-        const [newsItems] = await db.execute(query, [String(limit), String(offset)]);
+        const [newsItems] = await db.execute(query, [req.user.guest_id, String(limit), String(offset)]);
 
         // Count for pagination
         const [totalCountRows] = await db.execute(`
@@ -67,10 +68,11 @@ const getNewsDetail = async (req, res) => {
         const { id } = req.params;
 
         const [newsRows] = await db.execute(`
-            SELECT id, title, content, header_image_url, created_at,
-            (SELECT COUNT(*) FROM likes WHERE content_id = ? AND content_type = 'news') as like_count
+            SELECT id, title, content, category, header_image_url, created_at,
+            (SELECT COUNT(*) FROM likes WHERE content_id = ? AND content_type = 'news') as like_count,
+            CASE WHEN EXISTS (SELECT 1 FROM likes WHERE content_id = ? AND content_type = 'news' AND guest_id = ?) THEN 1 ELSE 0 END as is_liked
             FROM news WHERE id = ?
-        `, [id, id]);
+        `, [id, id, req.user.guest_id, id]);
 
         if (newsRows.length === 0) {
             return res.status(404).json({
@@ -102,7 +104,7 @@ const getNewsDetail = async (req, res) => {
 
 const createNews = async (req, res) => {
     try {
-        const { title, content, header_image_url, scheduled_at, expiry_date, images } = req.body;
+        const { title, content, category, header_image_url, scheduled_at, expiry_date, images } = req.body;
         const created_by = req.user.id;
 
         if (!title || !content) {
@@ -114,9 +116,9 @@ const createNews = async (req, res) => {
 
         const news_id = uuidv4();
         await db.execute(`
-            INSERT INTO news (id, title, content, header_image_url, created_by, scheduled_at, expiry_date)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-        `, [news_id, title, content, header_image_url, created_by, scheduled_at || null, expiry_date || null]);
+            INSERT INTO news (id, title, content, category, header_image_url, created_by, scheduled_at, expiry_date)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        `, [news_id, title, content, category || 'Updates', header_image_url, created_by, scheduled_at || null, expiry_date || null]);
 
         // Gallery images
         if (images && images.length > 0) {
