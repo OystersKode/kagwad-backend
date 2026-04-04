@@ -17,6 +17,17 @@ const authenticateGuest = (req, res, next) => {
         req.user = decoded; // Contains type: 'guest' and guest_id
         next();
     } catch (err) {
+        // Fallback check: Let admins access guest routes too
+        try {
+            const adminDecoded = jwt.verify(token, process.env.ADMIN_JWT_SECRET || process.env.JWT_SECRET);
+            if (adminDecoded.type === 'admin') {
+                req.user = adminDecoded;
+                return next();
+            }
+        } catch (adminErr) {
+            // Both failed
+        }
+
         return res.status(401).json({
             success: false,
             error: 'Invalid or expired token'

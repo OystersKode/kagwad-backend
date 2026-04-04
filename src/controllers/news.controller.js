@@ -10,11 +10,37 @@ const getOptimizedImageUrl = (url) => {
     return url.replace('/upload/', '/upload/w_500,q_auto,f_auto/');
 };
 
+const cloudinary = require('../config/cloudinary');
+
+const uploadImage = async (req, res) => {
+    try {
+        const { image_base64 } = req.body;
+        if (!image_base64) {
+            return res.status(400).json({ success: false, error: 'No image data provided' });
+        }
+
+        const uploadResponse = await cloudinary.uploader.upload(image_base64, {
+            folder: 'grampanchayat/news',
+            resource_type: 'auto'
+        });
+
+        return res.status(200).json({
+            success: true,
+            image_url: uploadResponse.secure_url
+        });
+    } catch (error) {
+        console.error('Cloudinary Upload Error:', error);
+        return res.status(500).json({ success: false, error: 'Failed to upload image' });
+    }
+};
+
 const getAllNews = async (req, res) => {
     try {
         const page = parseInt(req.query.page) || 1;
         const limit = parseInt(req.query.limit) || 10;
         const offset = (page - 1) * limit;
+
+        const guestId = req.user.guest_id || req.user.id || null;
 
         // Query news that are scheduled for now or earlier and not expired
         const query = `
@@ -28,7 +54,7 @@ const getAllNews = async (req, res) => {
             LIMIT ? OFFSET ?
         `;
 
-        const [newsItems] = await db.execute(query, [req.user.guest_id, String(limit), String(offset)]);
+        const [newsItems] = await db.execute(query, [guestId, String(limit), String(offset)]);
 
         // Count for pagination
         const [totalCountRows] = await db.execute(`
@@ -76,13 +102,14 @@ const getAllNews = async (req, res) => {
 const getNewsDetail = async (req, res) => {
     try {
         const { id } = req.params;
+        const guestId = req.user.guest_id || req.user.id || null;
 
         const [newsRows] = await db.execute(`
             SELECT id, title, content, category, header_image_url, images, created_at,
             (SELECT COUNT(*) FROM likes WHERE content_id = ? AND content_type = 'news') as like_count,
             CASE WHEN EXISTS (SELECT 1 FROM likes WHERE content_id = ? AND content_type = 'news' AND guest_id = ?) THEN 1 ELSE 0 END as is_liked
             FROM news WHERE id = ?
-        `, [id, id, req.user.guest_id, id]);
+        `, [id, id, guestId, id]);
 
         if (newsRows.length === 0) {
             return res.status(404).json({
@@ -203,5 +230,6 @@ module.exports = {
     getNewsDetail,
     createNews,
     updateNews,
-    deleteNews
+    deleteNews,
+    uploadImage
 };

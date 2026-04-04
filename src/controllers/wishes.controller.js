@@ -3,6 +3,8 @@ const { v4: uuidv4 } = require('uuid');
 
 const getAllWishes = async (req, res) => {
     try {
+        const guestId = req.user.guest_id || req.user.id || null;
+
         const query = `
             SELECT id, title, content, tag, header_image_url, created_at,
             (SELECT COUNT(*) FROM likes WHERE content_id = wishes.id AND content_type = 'wish') as like_count,
@@ -11,7 +13,7 @@ const getAllWishes = async (req, res) => {
             ORDER BY created_at DESC
         `;
 
-        const [rows] = await db.execute(query, [req.user.guest_id]);
+        const [rows] = await db.execute(query, [guestId]);
 
         return res.status(200).json({
             success: true,
@@ -58,7 +60,49 @@ const createWish = async (req, res) => {
     }
 };
 
+const updateWish = async (req, res) => {
+    try {
+        const { id } = req.params;
+        const { title, content, tag, header_image_url } = req.body;
+
+        await db.execute(
+            'UPDATE wishes SET title = ?, content = ?, tag = ?, header_image_url = ? WHERE id = ?',
+            [title, content, tag, header_image_url, id]
+        );
+
+        return res.status(200).json({
+            success: true,
+            message: 'Wish updated successfully'
+        });
+    } catch (error) {
+        console.error('Error in updateWish:', error.message);
+        return res.status(500).json({
+            success: false,
+            error: 'Internal Server Error'
+        });
+    }
+};
+
+const deleteWish = async (req, res) => {
+    try {
+        const { id } = req.params;
+        await db.execute('DELETE FROM wishes WHERE id = ?', [id]);
+        return res.status(200).json({
+            success: true,
+            message: 'Wish deleted successfully'
+        });
+    } catch (error) {
+        console.error('Error in deleteWish:', error.message);
+        return res.status(500).json({
+            success: false,
+            error: 'Internal Server Error'
+        });
+    }
+};
+
 module.exports = {
     getAllWishes,
-    createWish
+    createWish,
+    updateWish,
+    deleteWish
 };

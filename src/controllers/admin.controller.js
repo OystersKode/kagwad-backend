@@ -73,13 +73,23 @@ const getDashboardStats = async (req, res) => {
         const [likeCount] = await db.execute('SELECT COUNT(*) as count FROM likes');
         const [requestCount] = await db.execute('SELECT COUNT(*) as count FROM member_requests WHERE status = "pending"');
 
+        // Fetch likes per category
+        const [likesPerCategory] = await db.execute(`
+            SELECT n.category, COUNT(l.id) as likes
+            FROM news n
+            JOIN likes l ON n.id = l.content_id
+            WHERE l.content_type = 'news'
+            GROUP BY n.category
+        `);
+
         return res.status(200).json({
             success: true,
             data: {
                 total_users: userCount[0].count,
                 total_news: newsCount[0].count,
                 total_likes: likeCount[0].count,
-                pending_requests: requestCount[0].count
+                pending_requests: requestCount[0].count,
+                likes_per_category: likesPerCategory
             }
         });
 

@@ -10,6 +10,7 @@ router.get('/news/:id', authenticateGuest, newsController.getNewsDetail);
 
 // Admin Protected
 router.post('/news', authenticateAdmin, newsController.createNews);
+router.post('/news/upload-image', authenticateAdmin, newsController.uploadImage);
 router.put('/news/:id', authenticateAdmin, newsController.updateNews);
 router.delete('/news/:id', authenticateAdmin, newsController.deleteNews);
 
